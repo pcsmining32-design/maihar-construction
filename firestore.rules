@@ -1,59 +1,99 @@
 rules_version = '2';
+
+// Maihar Construction — Firestore security rules
+// Firestore holds PERMISSIONS and PROJECT CONFIG only. Business data stays in
+// each project's own Google Sheet and is reached through its Apps Script bridge.
+//
+// Collections:
+//   userRoles/{email}        { name, superadmin, projects: { <id>: 'admin'|'operator' }, disabled }
+//   accessRequests/{email}   { email, name, requestedAt, status: 'pending' }
+//   projectSettings/{id}     { bridgeUrl, tabs, rules, company, active, ... }
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() {
       return request.auth != null && request.auth.token.email != null;
     }
+
     function email() {
       return request.auth.token.email.lower();
     }
+
     function rolePath() {
       return /databases/$(database)/documents/userRoles/$(email());
     }
+
     function hasRole() {
       return signedIn() && exists(rolePath());
     }
+
     function role() {
       return get(rolePath()).data;
     }
+
     function isActive() {
       return hasRole() && role().disabled != true;
     }
+
     function isSuper() {
       return isActive() && role().superadmin == true;
     }
+
     function isMemberOf(projectId) {
       return isSuper() || (isActive() && role().projects is map && role().projects[projectId] != null);
     }
+
+    // Bootstrap accounts may create ONLY their own first superadmin document.
+    // Keep this list identical to BOOTSTRAP_ADMINS in shell/project-registry.js.
     function isBootstrap() {
       return signedIn() && (email() == 'saditya841@gmail.com' || email() == 'pcsmining32@gmail.com');
     }
 
+    // ---------------------------------------------------------------- roles
+    // NOTE: Firestore LIST (collection) rules may not depend on the matched
+    // document (the wildcard). That is why get/list are split here: get keeps
+    // the self-read branch, list only needs superadmin. Without the split the
+    // Admin Console's collection reads fail with permission-denied even for
+    // a superadmin.
     match /userRoles/{userEmail} {
-      allow read: if signedIn() && (email() == userEmail || isSuper());
+      allow get: if signedIn() && (email() == userEmail || isSuper());
+      allow list: if isSuper();
+
+      // First-run bootstrap: no role document exists yet, so isSuper() is false.
       allow create: if isBootstrap()
         && userEmail == email()
         && request.resource.data.superadmin == true
         && request.resource.data.disabled != true;
+
+      // Everyone else is managed by a superadmin from the Admin Console.
       allow create, update, delete: if isSuper();
     }
 
+    // ------------------------------------------------------- access requests
     match /accessRequests/{userEmail} {
-      allow read: if signedIn() && (email() == userEmail || isSuper());
+      allow get: if signedIn() && (email() == userEmail || isSuper());
+      allow list: if isSuper();
+
+      // Anyone signed in can ask for access as themselves, pending review only.
       allow create: if signedIn()
         && userEmail == email()
         && request.resource.data.email == email()
         && request.resource.data.status == 'pending';
+
+      // Only a superadmin can approve/change a request; the requester may withdraw it.
       allow update: if isSuper();
       allow delete: if signedIn() && (email() == userEmail || isSuper());
     }
 
+    // ------------------------------------------------------ project settings
+    // Members can read the rules/connection for a project they belong to;
+    // only a superadmin can change them (Admin Console is superadmin-only).
     match /projectSettings/{projectId} {
       allow read: if isMemberOf(projectId);
       allow write: if isSuper();
     }
 
+    // Everything not listed above is closed.
     match /{document=**} {
       allow read, write: if false;
     }

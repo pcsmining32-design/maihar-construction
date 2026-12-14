@@ -1,0 +1,16 @@
+tests
+docs
+tools
+projects
+node_modules
+.wrangler
+.git
+.github
+package.json
+package-lock.json
+firestore.rules
+README.md
+wrangler.jsonc
+.assetsignore
+.gitignore
+.gitattributes
