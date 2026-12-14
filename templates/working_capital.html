@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Working capital{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Working capital calculator</h1>
+    <p class="muted">Aaj ka kaam kis din paisa banega — us poore gap ka kharcha contractor ko khud fund karna padta hai.</p>
+  </div>
+</div>
+
+<form method="post" class="card">
+  <div class="form-grid tight">
+    {% set labels = [
+      ('mobilisation','Mobilisation (one time, Rs)'),
+      ('monthly_opex','Monthly operating cost (Rs)'),
+      ('billing_cycle_days','Billing cycle (days)'),
+      ('payment_delay_days','Payment delay after certification (days)'),
+      ('certification_delay_days','Certification delay (days)'),
+      ('safety_reserve_pct','Emergency reserve (%)')
+    ] %}
+    {% for key, label in labels %}
+    <div class="field">
+      <label for="w-{{ key }}">{{ label }}</label>
+      <input type="number" step="0.01" id="w-{{ key }}" name="{{ key }}" value="{{ form[key] }}">
+    </div>
+    {% endfor %}
+    <div class="field submit-field">
+      <label>&nbsp;</label>
+      <button class="btn primary" type="submit">Recalculate</button>
+    </div>
+  </div>
+  <p class="help">
+    Monthly operating cost = booked operating expenses ÷ mahine jisme expense data hai (mobilisation
+    alag, one-time). Tata Steel ka diesel contractor ke cash outflow me nahi jodha gaya — woh bill se
+    deduct hota hai, isliye alag dikhaya gaya hai.
+  </p>
+</form>
+
+{% if wc %}
+<section class="kpi-grid">
+  <div class="kpi"><span>Daily operating cost</span><strong>{{ wc.daily_opex|money }}</strong>
+    <small>monthly ÷ 30</small></div>
+  <div class="kpi"><span>Cash gap</span><strong>{{ wc.cash_gap_days }} <em>days</em></strong>
+    <small>cycle + certification + payment delay</small></div>
+  <div class="kpi"><span>Operating cash need</span><strong>{{ wc.operating_cash_need|money }}</strong>
+    <small>daily × gap days</small></div>
+  <div class="kpi"><span>Safety reserve</span><strong>{{ wc.reserve|money }}</strong>
+    <small>{{ form.safety_reserve_pct|num(0) }}% of mobilisation + operating need</small></div>
+  <div class="kpi bad"><span>Required working capital</span><strong>{{ wc.required_working_capital|money }}</strong>
+    <small>arrange before first payment lands</small></div>
+</section>
+{% endif %}
+
+<div class="card">
+  <div class="card-head"><h2>Best / normal / worst</h2><span class="muted">payment delay scenarios</span></div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Scenario</th><th class="r">Total cash gap</th><th class="r">Operating need</th>
+        <th class="r">Reserve</th><th class="r">Required working capital</th></tr></thead>
+      <tbody>
+      {% for name, s in scenarios.items() %}
+        <tr>
+          <td><span class="tag {{ 'paid' if name == 'best' else ('overdue' if name == 'worst' else 'submitted') }}">{{ name }}</span></td>
+          <td class="r">{{ s.total_gap_days }} days</td>
+          <td class="r">{{ s.operating_cash_need|money }}</td>
+          <td class="r">{{ s.reserve|money }}</td>
+          <td class="r"><strong>{{ s.required_working_capital|money }}</strong></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="help">Scenario delays fixed planning assumptions hain (15 / 40 / 75 din). Apna actual
+    delay upar ke form me daal kar exact number dekhein.</p>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Booked expenses</h2><span class="muted">from expense register</span></div>
+    <div class="table-wrap">
+      <table class="data compact">
+        <thead><tr><th>Category</th><th class="r">Amount</th></tr></thead>
+        <tbody>
+        {% for cat, amount in expense_by_category %}
+          <tr><td>{{ cat|replace('_',' ')|title }}</td><td class="r">{{ amount|money }}</td></tr>
+        {% else %}
+          <tr><td colspan="2" class="empty">Koi expense entry nahi.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="help">Mobilisation (one-time) aur operating (monthly) ka total yahin se aata hai.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>What is excluded</h2></div>
+    <ul class="plain-list">
+      <li><strong>Diesel:</strong> Tata Steel supply karta hai aur bill se deduct karta hai. Contractor ka cash
+        outflow nahi, isliye working capital me nahi joda.</li>
+      <li><strong>GST:</strong> client ko charge hota hai (extra mode me), aapka cost nahi.</li>
+      <li><strong>TDS:</strong> payment se pehle katta hai; receivable me already net dikh raha hai.</li>
+      <li><strong>Vehicle EMI/rent:</strong> expense register me monthly entry karein, tabhi calculation me aayega.</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}

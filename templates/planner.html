@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Daily production planner{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Daily production planner</h1>
+    <p class="muted">Transport capacity vs digging capacity — jo kam ho wahi din ka production hai.
+      Sirf 12-hour single shift.</p>
+  </div>
+</div>
+
+<form method="post" class="card">
+  <div class="form-grid tight">
+    {% set labels = [
+      ('tippers','Tippers'), ('excavators','Excavators'), ('lead_km','One-way lead (km)'),
+      ('speed_kmph','Average speed (km/h)'), ('load_min','Loading (min)'),
+      ('unload_min','Unloading + dumping (min)'), ('wait_min','Waiting / queue (min)'),
+      ('productive_hours','Productive hours / shift'), ('cum_per_trip','Average payable cum per trip'),
+      ('efficiency','Efficiency factor (0.8 = 80%)'), ('excavator_hourly_cum','Excavator output (cum/hour each)')
+    ] %}
+    {% for key, label in labels %}
+    <div class="field">
+      <label for="p-{{ key }}">{{ label }}</label>
+      <input type="number" step="0.01" id="p-{{ key }}" name="{{ key }}" value="{{ inputs[key] }}">
+    </div>
+    {% endfor %}
+    <div class="field submit-field">
+      <label>&nbsp;</label>
+      <button class="btn primary" type="submit">Calculate</button>
+    </div>
+  </div>
+  <p class="help">
+    Defaults aapke project aur master data se aaye hain. Excavator output = bucket × fill × efficiency
+    (manufacturer ka best-case nahi).
+  </p>
+</form>
+
+{% if result %}
+<section class="kpi-grid">
+  <div class="kpi"><span>Cycle time</span><strong>{{ result.cycle_min|num(1) }} <em>min</em></strong>
+    <small>travel {{ result.travel_min|num(0) }} min both ways</small></div>
+  <div class="kpi"><span>Trips per tipper</span><strong>{{ result.trips_per_tipper|nice }}</strong>
+    <small>per 12-hour shift, after efficiency</small></div>
+  <div class="kpi"><span>Total trips</span><strong>{{ result.trips_total|num(0) }}</strong>
+    <small>whole fleet</small></div>
+  <div class="kpi"><span>Daily production</span><strong>{{ result.daily_cum|num(2) }} <em>cum</em></strong>
+    <small>{{ result.daily_tonnes|num(2) }} tonnes</small></div>
+  <div class="kpi"><span>10-day production</span><strong>{{ result.ten_day_cum|num(0) }} <em>cum</em></strong>
+    <small>running bill quantity, before client approval</small></div>
+  <div class="kpi"><span>10-day work value</span>
+    <strong>{{ (result.ten_day_cum * rate)|money if result.ten_day_cum else not_entered }}</strong>
+    <small>at {{ rate|money }}/cum, before GST/TDS/diesel</small></div>
+  <div class="kpi {{ 'bad' if result.bottleneck == 'excavator' else '' }}">
+    <span>Bottleneck</span><strong class="smaller">{{ result.bottleneck|title }}</strong>
+    <small>transport {{ result.transport_cum|num(0) }} cum vs excavator {{ result.excavator_cum|num(0) }} cum</small></div>
+</section>
+{% endif %}
+
+<div class="card">
+  <div class="card-head"><h2>Fleet size comparison</h2>
+    <span class="muted">same cycle, different tipper counts</span></div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th>Tippers</th><th class="r">Daily cum</th><th class="r">Per tipper cum</th>
+          <th class="r">10-day cum</th><th class="r">10-day value</th>
+          <th class="r">Value per tipper</th><th>Bottleneck</th></tr>
+      </thead>
+      <tbody>
+      {% for f in fleet %}
+        <tr class="{{ 'best-row' if best and f.tippers == best.tippers }}">
+          <td>{{ f.tippers }}{% if best and f.tippers == best.tippers %} <span class="tag paid">best</span>{% endif %}</td>
+          <td class="r">{{ f.daily_cum|num(2) }}</td>
+          <td class="r">{{ f.per_tipper_cum|num(2) }}</td>
+          <td class="r">{{ f.ten_day_cum|num(0) }}</td>
+          <td class="r">{{ f.ten_day_value|money }}</td>
+          <td class="r">{{ f.value_per_tipper|money }}</td>
+          <td>{{ f.bottleneck|title }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="help">
+    Best = sabse chhota fleet jo maximum achievable production tak pahunchta hai. Ek point ke baad
+    tippers badhane se sirf transport capacity badhti hai; agar excavator bottleneck ban jaye to cum
+    nahi badhta, sirf kharch badhta hai.
+  </p>
+</div>
+{% endblock %}

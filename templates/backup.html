@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Backup &amp; restore{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Backup &amp; restore</h1>
+    <p class="muted">Database: <code>{{ db_path }}</code></p>
+  </div>
+  <div class="head-actions">
+    <form method="post" action="{{ url_for('backup_create') }}" class="inline-form"
+          data-confirm="Database ka backup banega. Continue?">
+      <button class="btn primary" type="submit">Create backup now</button>
+    </form>
+  </div>
+</div>
+
+<div class="banner">
+  Din me ek baar app start hone par automatic backup bhi banta hai. Manual backup lene se pehle
+  data save hone dein — WAL checkpoint app khud karta hai.
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Available backups</h2><span class="muted">{{ backups|length }} file</span></div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>File</th><th class="r">Size</th><th>Created</th><th></th></tr></thead>
+      <tbody>
+      {% for b in backups %}
+        <tr>
+          <td>{{ b.name }}</td>
+          <td class="r">{{ b.size_kb }} KB</td>
+          <td>{{ b.created }}</td>
+          <td class="actions-col">
+            <a class="btn tiny ghost" href="{{ url_for('backup_download', name=b.name) }}">Download</a>
+            <form method="post" action="{{ url_for('backup_restore', name=b.name) }}"
+                  class="inline-form" data-typed="RESTORE">
+              <input type="hidden" name="confirm_text" value="">
+              <button class="btn tiny danger" type="submit">Restore</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty">Koi backup nahi. "Create backup now" dabayein.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Restore from file</h2></div>
+    <p class="muted">Kisi doosre PC ya pendrive se <code>.db</code> backup upload karke restore karein.
+      Restore se pehle current database ka safety backup apne aap ban jata hai.</p>
+    <form method="post" action="{{ url_for('backup_upload') }}" enctype="multipart/form-data"
+          class="form-grid tight" data-typed="RESTORE">
+      <div class="field wide"><label for="restore-file">SQLite backup file</label>
+        <input type="file" id="restore-file" name="file" accept=".db,.sqlite,.sqlite3" required></div>
+      <div class="field"><label for="restore-confirm">Type RESTORE</label>
+        <input type="text" id="restore-confirm" name="confirm_text" autocomplete="off" placeholder="RESTORE"></div>
+      <div class="field submit-field"><label>&nbsp;</label>
+        <button class="btn danger" type="submit">Upload &amp; restore</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Recent exports</h2><span class="muted">exports/ folder</span></div>
+    <ul class="plain-list">
+      {% for f in export_files %}
+      <li><a class="link" href="{{ url_for('export_file', name=f) }}">{{ f }}</a></li>
+      {% else %}
+      <li class="muted">Abhi koi export nahi. Reports page se Excel/PDF banayein.</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+
+<div class="hint">
+  Backup file ko pen drive / Google Drive me bhi rakhein. Restore ke liye typed confirmation
+  zaroori hai taaki galti se purana data load na ho jaye.
+</div>
+{% endblock %}

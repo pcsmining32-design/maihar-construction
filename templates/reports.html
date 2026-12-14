@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Reports &amp; exports</h1>
+    <p class="muted">Har report Excel (.xlsx) aur PDF me. File ki copy <code>exports/</code> folder me bhi rehti hai.</p>
+  </div>
+</div>
+
+<section class="report-grid">
+  {% for r in reports %}
+  <div class="card report-card">
+    <div>
+      <h2>{{ r.title }}</h2>
+      <p class="muted">{{ r.desc }}</p>
+    </div>
+    <div class="report-actions">
+      <a class="btn small" href="{{ url_for('report_download', key=r.key, ext='xlsx') }}">Excel</a>
+      <a class="btn small ghost" href="{{ url_for('report_download', key=r.key, ext='pdf') }}">PDF</a>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+<div class="card">
+  <div class="card-head"><h2>Current position</h2><span class="muted">numbers used in every report</span></div>
+  <div class="table-wrap">
+    <table class="data kv wide">
+      <tbody>
+        <tr><th>Contract quantity</th><td class="r">{{ totals.contract_qty|num(2) }} cum</td>
+            <th>Completed (payable)</th><td class="r">{{ totals.done_cum|num(2) }} cum</td></tr>
+        <tr><th>Project value</th><td class="r">{{ totals.project_value|money }}</td>
+            <th>Billed / received</th><td class="r">{{ totals.billed|money }} / {{ totals.received|money }}</td></tr>
+        <tr><th>Diesel deduction</th><td class="r">{{ totals.diesel_rs|money }}</td>
+            <th>Operating expenses</th><td class="r">{{ totals.opex_total|money }}</td></tr>
+        <tr><th>Working capital need</th>
+            <td class="r">{{ totals.working_capital.required_working_capital|money if totals.working_capital else not_entered }}</td>
+            <th>Completion</th><td class="r">{{ totals.completion.percent|pct }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="help">
+    Report me jo input nahi hai wahan <strong>NOT ENTERED</strong> likha aayega — koi number guess nahi kiya jata.
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Audit log</h1>
+    <p class="muted">Kaun sa record kab bana, badla ya delete hua — last 500 entries.</p>
+  </div>
+  <div class="head-actions">
+    <form method="get" class="search">
+      <select name="project">
+        <option value="">All projects</option>
+        <option value="active" {{ 'selected' if filter_project == 'active' }}>Active project only</option>
+        {% for p in projects %}
+        <option value="{{ p.id }}" {{ 'selected' if filter_project == p.id|string }}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn ghost small" type="submit">Filter</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data compact">
+      <thead><tr><th>#</th><th>When</th><th>Action</th><th>Entity</th><th>Record</th>
+        <th>Project</th><th>Detail</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td>{{ r.id }}</td>
+          <td>{{ r.at }}</td>
+          <td><span class="tag {{ 'overdue' if r.action == 'delete' else ('paid' if r.action == 'create' else 'submitted') }}">{{ r.action }}</span></td>
+          <td>{{ r.entity }}</td>
+          <td>{{ r.entity_id if r.entity_id is not none else '—' }}</td>
+          <td>{{ r.project_id if r.project_id is not none else '—' }}</td>
+          <td class="detail-cell">{{ r.detail|nice }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty">Koi audit entry nahi.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New' if mode == 'new' else 'Edit' }} {{ info.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'New' if mode == 'new' else 'Edit' }} {{ info.title|lower }} <small class="hi">{{ info.title_hi }}</small></h1>
+    <p class="muted">{{ current_project.name }}{% if mode == 'edit' %} · record #{{ row_id }}{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn ghost" href="{{ back_url }}">Back to list</a>
+  </div>
+</div>
+
+{% if entity == 'trips' %}
+<div class="banner">
+  <strong>Payable cum rule:</strong> lowest of measured / estimated / client-approved, then capped by
+  legal payload at {{ current_project.soil_density|num(2) }} t/cum, minus rejection. Khali field ka matlab
+  "NOT ENTERED" — 0 nahi.
+</div>
+{% elif entity == 'bills' %}
+<div class="banner">
+  Rate khali chhodein to project rate {{ current_project.rate_per_cum|money }}/cum use hoga. GST % me
+  <code>18</code> likhein (18% ke liye). TDS <code>1</code> ya <code>2</code>.
+</div>
+{% elif entity == 'diesel' %}
+<div class="banner">
+  Rate khali = project diesel rate {{ current_project.diesel_rate|money }}/L. Deduction khali = consumed × rate.
+  Diesel cash expense nahi hai, bill se deduct hota hai.
+</div>
+{% endif %}
+
+<form method="post" class="card form-card" id="entryForm"
+      {% if entity == 'trips' %}data-trip-form data-density="{{ current_project.soil_density }}"
+      data-preview-url="{{ url_for('api_trip_preview') }}"{% endif %}
+      {% if entity == 'bills' %}data-bill-form data-rate="{{ current_project.rate_per_cum }}"
+      data-gst-rate="{{ current_project.gst_rate }}" data-tds-rate="{{ current_project.tds_rate }}"
+      data-gst-mode="{{ current_project.gst_mode }}"{% endif %}>
+  <div class="form-grid">
+    {% for spec in fields %}
+      {% set v = row.get(spec.key) %}
+      <div class="field {{ 'wide' if spec.type == 'textarea' }}">
+        <label for="f-{{ spec.key }}">{{ spec.label }}{% if spec.required %} <span class="req">*</span>{% endif %}</label>
+
+        {% if spec.type == 'select' %}
+          <select id="f-{{ spec.key }}" name="{{ spec.key }}">
+            <option value="">— select —</option>
+            {% for val, text in spec.options %}
+            <option value="{{ val }}" {{ 'selected' if v is not none and v|string == val|string }}>{{ text }}</option>
+            {% endfor %}
+          </select>
+
+        {% elif spec.type == 'fk' %}
+          {% set opts = options.get(spec.key, []) %}
+          <select id="f-{{ spec.key }}" name="{{ spec.key }}">
+            <option value="">— select —</option>
+            {% for val, text in opts %}
+            <option value="{{ val }}" {{ 'selected' if v is not none and v|string == val|string }}>{{ text }}</option>
+            {% endfor %}
+          </select>
+          {% if not opts %}<p class="help warn-text">Pehle {{ spec.table }} me entry banayein.</p>{% endif %}
+
+        {% elif spec.type == 'bool' %}
+          <label class="check">
+            <input type="checkbox" id="f-{{ spec.key }}" name="{{ spec.key }}" value="1"
+                   {{ 'checked' if v in (1, '1', True) }}>
+            <span>Yes</span>
+          </label>
+
+        {% elif spec.type == 'textarea' %}
+          <textarea id="f-{{ spec.key }}" name="{{ spec.key }}" rows="2"
+                    placeholder="Optional">{{ v if v is not none else '' }}</textarea>
+
+        {% elif spec.type == 'date' %}
+          <input type="date" id="f-{{ spec.key }}" name="{{ spec.key }}"
+                 value="{{ (v|string)[:10] if v else '' }}" {{ 'required' if spec.required }}>
+
+        {% elif spec.type == 'time' %}
+          <input type="time" id="f-{{ spec.key }}" name="{{ spec.key }}"
+                 value="{{ (v|string)[:5] if v else '' }}">
+
+        {% elif spec.type == 'number' %}
+          <input type="number" step="{{ spec.step|default('0.01') }}" id="f-{{ spec.key }}"
+                 name="{{ spec.key }}" value="{{ v if v is not none else '' }}"
+                 inputmode="decimal" {{ 'required' if spec.required }}>
+
+        {% else %}
+          <input type="text" id="f-{{ spec.key }}" name="{{ spec.key }}"
+                 value="{{ v if v is not none else '' }}" {{ 'required' if spec.required }}>
+        {% endif %}
+
+        {% if spec.help %}<p class="help">{{ spec.help }}</p>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if entity == 'trips' %}
+  <div class="preview" id="tripPreview">
+    <div><span>Payable cum</span><strong id="pvCum">{{ not_entered }}</strong></div>
+    <div><span>Loading</span><strong id="pvLoad">{{ not_entered }}</strong></div>
+    <div><span>Loaded travel</span><strong id="pvLoaded">{{ not_entered }}</strong></div>
+    <div><span>Unloading</span><strong id="pvUnload">{{ not_entered }}</strong></div>
+    <div><span>Empty return (est.)</span><strong id="pvEmpty">{{ not_entered }}</strong></div>
+    <div><span>Cycle time</span><strong id="pvCycle">{{ not_entered }}</strong></div>
+  </div>
+  {% endif %}
+
+  {% if entity == 'bills' %}
+  <div class="preview" id="billPreview">
+    <div><span>Gross work value</span><strong id="bvGross">{{ not_entered }}</strong></div>
+    <div><span>GST</span><strong id="bvGst">{{ not_entered }}</strong></div>
+    <div><span>TDS</span><strong id="bvTds">{{ not_entered }}</strong></div>
+    <div><span>Diesel + other deduction</span><strong id="bvDed">{{ not_entered }}</strong></div>
+    <div><span>Net receivable</span><strong id="bvNet">{{ not_entered }}</strong></div>
+  </div>
+  {% endif %}
+
+  <div class="form-foot">
+    <button class="btn primary" type="submit">Save {{ info.title|lower }}</button>
+    <a class="btn ghost" href="{{ back_url }}">Cancel</a>
+    <span class="muted">Save hone par audit log me entry jayegi.</span>
+  </div>
+</form>
+{% endblock %}

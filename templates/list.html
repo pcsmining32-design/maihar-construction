@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}{{ info.title }}{% endblock %}
+{% block content %}
+{% set money_keys = ['monthly_rent','emi','amount','gross','net_receivable','deduction_amount','hourly_rate','paid_amount','outstanding','rate','gst_amount','tds_amount','diesel_deduction','other_deduction'] %}
+{% set num_keys = ['trips','approved_cum','measured_cum','estimated_cum','rejected_cum','payable_cum','cycle_min','one_way_km','issued_l','consumed_l','opening_l','closing_l','hours','km','bank_cum','loose_cum','compacted_cum','tonnes','bucket_cum','cycle_sec','blade_cum','hp','scheduled_h','productive_h','break_h','maintenance_h','breakdown_h','weather_h','other_h','gst_rate','tds_rate','body_cft','body_cum','legal_payload_t','gvw_t','empty_weight_t'] %}
+{% set date_keys = ['date','period_start','period_end','submitted_on','certified_on','expected_on','paid_on','insurance_expiry','fitness_expiry','permit_expiry','puc_expiry'] %}
+
+{% set nl = {'bills':'bill','trips':'trip','vehicles':'vehicle','machines':'machine','diesel':'diesel entry','shifts':'shift','measurements':'measurement','expenses':'expense','payments':'payment'} %}
+<div class="page-head">
+  <div>
+    <h1>{{ info.title }} <small class="hi">{{ info.title_hi }}</small></h1>
+    <p class="muted">{{ rows|length }} record(s) in <strong>{{ current_project.name }}</strong></p>
+  </div>
+  <div class="head-actions">
+    <form method="get" class="search">
+      <input type="search" name="q" value="{{ search }}" placeholder="Search…" aria-label="Search">
+      <button class="btn ghost small" type="submit">Search</button>
+      {% if search %}<a class="btn ghost small" href="{{ url_for('entity_list', entity=entity) }}">Clear</a>{% endif %}
+    </form>
+    <a class="btn" href="{{ url_for('entity_new', entity=entity) }}">+ New {{ nl.get(entity, 'entry') }}</a>
+  </div>
+</div>
+
+{% if entity == 'trips' %}
+<div class="banner">
+  Payable cum = lowest of measured / estimated / client-approved, capped by the vehicle's legal
+  payload at {{ current_project.soil_density|num(2) }} t/cum, minus rejection. Ek trip ka fixed cum kabhi assume nahi hota.
+</div>
+{% elif entity == 'diesel' %}
+<div class="banner">
+  Diesel Tata Steel deta hai aur bill se deduct hota hai. Isliye yahan yeh <strong>cash expense nahi</strong> —
+  bill deduction aur economic cost ke roop me dikhta hai. Double counting nahi hoti.
+</div>
+{% elif entity == 'bills' %}
+<div class="banner">
+  GST treatment bill-wise hai (without GST / included / extra). TDS taxable value par lagta hai, diesel deduction par nahi.
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          {% for c in columns %}
+          <th class="{{ 'r' if c in money_keys or c in num_keys }}">{{ label_for(c) }}</th>
+          {% endfor %}
+          {% if entity == 'trips' %}<th class="r">Payable cum</th><th class="r">Cycle time (min)</th>{% endif %}
+          {% if entity == 'bills' %}<th class="r">Outstanding</th>{% endif %}
+          <th class="actions-col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          {% for c in columns %}
+            {% set v = r[c] if c in r else None %}
+            <td class="{{ 'r' if c in money_keys or c in num_keys }}">
+              {% if c in money_keys and v is not none %}
+                {{ v|money }}
+              {% elif c in num_keys and v is not none %}
+                {{ v|num(2) }}
+              {% elif c in date_keys and v %}
+                {{ v|dmy }}
+              {% elif c == 'vehicle_id' %}
+                {{ r.reg_no if r.reg_no is defined else v|nice }}
+              {% elif c == 'bill_id' %}
+                {% if v %}<a class="link" href="{{ url_for('bill_detail', bill_id=v) }}">{{ r.bill_no if r.bill_no is defined and r.bill_no else 'Bill #' ~ v }}</a>{% else %}{{ not_entered }}{% endif %}
+              {% elif c == 'kind' %}
+                {{ v|replace('_',' ')|title if v else not_entered }}
+              {% elif c == 'status' %}
+                <span class="tag {{ v }}">{{ v }}</span>
+              {% elif v in (none, '') %}
+                <span class="muted">{{ not_entered }}</span>
+              {% elif v == 1 and c in ('reconciled',) %}
+                <span class="tag paid">yes</span>
+              {% elif v == 0 and c in ('reconciled',) %}
+                <span class="tag draft">no</span>
+              {% else %}
+                {{ v }}
+              {% endif %}
+            </td>
+          {% endfor %}
+          {% if entity == 'trips' %}
+            <td class="r"><strong>{{ r.payable_cum|num(2) }}</strong></td>
+            <td class="r">{{ r.cycle_min|num(0) }}</td>
+          {% endif %}
+          {% if entity == 'bills' %}
+            <td class="r">{{ r.outstanding|money }}
+              {% if r.overdue %}<span class="tag overdue">overdue</span>{% endif %}</td>
+          {% endif %}
+          <td class="actions-col">
+            {% if entity == 'bills' %}
+            <a class="btn tiny ghost" href="{{ url_for('bill_detail', bill_id=r.id) }}">View</a>
+            {% endif %}
+            <a class="btn tiny ghost" href="{{ url_for('entity_edit', entity=entity, row_id=r.id) }}">Edit</a>
+            <form method="post" action="{{ url_for('entity_delete', entity=entity, row_id=r.id) }}"
+                  class="inline-form"
+                  {% if entity in ('bills','payments','diesel') %}data-typed="DELETE"{% else %}data-confirm="{{ info.title }} record delete karna hai?"{% endif %}>
+              <input type="hidden" name="confirm_text" value="">
+              <button class="btn tiny danger" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="{{ columns|length + 3 }}" class="empty">
+          Koi record nahi. <a class="link" href="{{ url_for('entity_new', entity=entity) }}">Pehli entry banayein</a>.
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if entity == 'bills' %}
+<div class="hint">
+  Bill ka poora breakup dekhne ke liye <strong>View</strong> dabayein. Payment entry bill ke andar se hoti hai,
+  jisse outstanding apne aap update hota hai.
+</div>
+{% endif %}
+{% endblock %}

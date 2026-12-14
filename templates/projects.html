@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Projects</h1>
+    <p class="muted">Ek hi software me multiple projects. Meramandali abhi, Joda baad me —
+      har record apne project ke andar alag rehta hai.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn primary" href="{{ url_for('project_new') }}">+ New project</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr><th>Project</th><th>Client / site</th><th class="r">Rate</th><th class="r">Contract cum</th>
+          <th class="r">Trips</th><th class="r">Bills</th><th class="r">Expenses</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for p in rows %}
+        <tr class="{{ 'active-row' if p.id == active_pid }}">
+          <td><strong>{{ p.name }}</strong><br><small class="muted">{{ p.work_type|nice }}</small></td>
+          <td>{{ p.client|nice }}<br><small class="muted">{{ p.site|nice }}</small></td>
+          <td class="r">{{ p.rate_per_cum|money }}</td>
+          <td class="r">{{ p.contract_qty|num(0) }}</td>
+          <td class="r">{{ counts[p.id].trips }}</td>
+          <td class="r">{{ counts[p.id].bills }}</td>
+          <td class="r">{{ counts[p.id].expenses }}</td>
+          <td>
+            {% if p.id == active_pid %}<span class="tag paid">active</span>
+            {% else %}<span class="tag draft">idle</span>{% endif %}
+            {% if not p.is_active %}<span class="tag overdue">disabled</span>{% endif %}
+          </td>
+          <td class="actions-col">
+            {% if p.id != active_pid %}
+            <form method="post" action="{{ url_for('project_activate', pid=p.id) }}" class="inline-form">
+              <button class="btn tiny" type="submit">Switch</button>
+            </form>
+            {% endif %}
+            <a class="btn tiny ghost" href="{{ url_for('project_edit', pid=p.id) }}">Edit</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Project delete</h2><span class="muted">only empty projects</span></div>
+  <p class="muted">Jis project me trips/bills/expenses/diesel data hai woh delete nahi hoga — pehle export aur
+    backup lein. Delete ke liye <code>DELETE</code> type karna hoga.</p>
+  <form method="post" action="{{ url_for('project_delete', pid=rows[0].id) if rows else '' }}" id="deleteProjectForm" class="form-grid tight">
+    <div class="field"><label for="del-project">Project</label>
+      <select id="del-project" name="project_id" onchange="var f=document.getElementById('deleteProjectForm');f.action='/projects/'+this.value+'/delete';">
+        {% for p in rows %}
+        <option value="{{ p.id }}">{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="del-confirm">Type DELETE</label>
+      <input type="text" id="del-confirm" name="confirm_text" autocomplete="off" placeholder="DELETE"></div>
+    <div class="field submit-field"><label>&nbsp;</label>
+      <button class="btn danger" type="submit">Delete project</button></div>
+  </form>
+</div>
+
+<div class="hint">
+  Naya project banate hi woh active ho jata hai. Purana data safe rehta hai; sidebar ke dropdown se switch karein.
+</div>
+{% endblock %}

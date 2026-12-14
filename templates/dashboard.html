@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Project dashboard</h1>
+    <p class="muted">{{ t.project.work_type or 'Earthwork' }} · rate {{ t.rate|money }}/cum ·
+      {{ t.contract_qty|num(0) }} cum contract · {{ t.project.payment_cycle_days|num(0) }}-day billing</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{{ url_for('entity_list', entity='trips') }}">+ Trip entry</a>
+    <a class="btn ghost" href="{{ url_for('planner') }}">Run planner</a>
+  </div>
+</div>
+
+{% if demo_on %}
+<div class="banner warn">
+  <strong>DEMO data loaded.</strong> Har demo row ke notes me <code>[DEMO]</code> likha hai. Real numbers
+  enter karne se pehle demo hata dein.
+  <form method="post" action="{{ url_for('demo_clear') }}" class="inline-form"
+        data-confirm="Sab DEMO rows delete honge. Continue?">
+    <input type="hidden" name="confirm_text" value="DEMO">
+    <button class="btn small danger" type="submit">DEMO data hatao</button>
+  </form>
+</div>
+{% else %}
+<div class="banner">
+  Naya project hai? Pehle <a href="{{ url_for('entity_list', entity='vehicles') }}">vehicles</a>,
+  <a href="{{ url_for('entity_list', entity='machines') }}">machines</a> aur
+  <a href="{{ url_for('entity_list', entity='expenses') }}">mobilisation expenses</a> daalein.
+  UI check karna ho to DEMO data load kar sakte hain:
+  <form method="post" action="{{ url_for('demo_load') }}" class="inline-form"
+        data-confirm="DEMO data load hoga. Har row [DEMO] mark hogi. Continue?">
+    <input type="hidden" name="confirm_text" value="DEMO">
+    <button class="btn small ghost" type="submit">Load DEMO data</button>
+  </form>
+</div>
+{% endif %}
+
+<section class="kpi-grid">
+  <div class="kpi"><span>Contract quantity</span><strong>{{ t.contract_qty|num(0) }} <em>cum</em></strong>
+    <small>{{ t.project.qty_low|num(0) }}–{{ t.project.qty_high|num(0) }} cum estimate</small></div>
+  <div class="kpi"><span>Completed (payable)</span><strong>{{ t.done_cum|num(2) }} <em>cum</em></strong>
+    <small>{{ t.trips|num(0) }} trips · {{ t.trip_days }} working days</small></div>
+  <div class="kpi"><span>Remaining</span><strong>{{ t.remaining_cum|num(0) }} <em>cum</em></strong>
+    <small>{{ t.completion.percent|pct }} complete</small></div>
+  <div class="kpi"><span>Project value</span><strong>{{ t.project_value|money }}</strong>
+    <small>at {{ t.rate|money }}/cum</small></div>
+  <div class="kpi"><span>Billed (net receivable)</span><strong>{{ t.billed|money }}</strong>
+    <small>{{ t.bills }} running bills</small></div>
+  <div class="kpi"><span>Payment received</span><strong>{{ t.received|money }}</strong>
+    <small>outstanding {{ t.outstanding|money }}</small></div>
+  <div class="kpi {{ 'bad' if t.outstanding and t.outstanding > 0 else '' }}"><span>Outstanding</span>
+    <strong>{{ t.outstanding|money }}</strong>
+    <small>{{ upcoming|length }} bill(s) pending</small></div>
+  <div class="kpi"><span>Diesel deduction</span><strong>{{ t.diesel_rs|money }}</strong>
+    <small>{{ t.diesel_l|num(1) }} L · {{ t.diesel_cost_per_cum|money(2) }}/cum</small></div>
+  <div class="kpi"><span>Operating expenditure</span><strong>{{ t.opex_total|money }}</strong>
+    <small>mobilisation {{ t.mobilisation|money }}</small></div>
+  <div class="kpi"><span>Working capital need</span>
+    <strong>{{ t.working_capital.required_working_capital|money if t.working_capital else not_entered }}</strong>
+    <small>{{ t.working_capital.cash_gap_days if t.working_capital else not_entered }} cash-gap days</small></div>
+  <div class="kpi"><span>Daily production</span><strong>{{ t.daily_production|num(2) }} <em>cum</em></strong>
+    <small>average per working day</small></div>
+  <div class="kpi"><span>Fleet</span><strong>{{ t.tippers }} <em>tippers</em></strong>
+    <small>{{ t.campers }} camper · {{ t.excavators }} excavator · {{ t.dozers }} dozer</small></div>
+  <div class="kpi"><span>Effective shift hours</span><strong>{{ t.avg_effective_hours|num(2) }} <em>h</em></strong>
+    <small>average, 12 h scheduled</small></div>
+  <div class="kpi"><span>Forecast completion</span>
+    <strong class="smaller">{{ t.completion.eta_date|dmy }}</strong>
+    <small>at {{ t.completion.daily_rate|num(2) }} cum/day</small></div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Production trend</h2><span class="muted">last 14 days, payable cum</span></div>
+    {% if chart.values %}
+    <canvas id="prodChart" height="190"></canvas>
+    {% else %}
+    <p class="empty">Abhi koi trip entry nahi hai. Trip register me entry karein ya DEMO data load karein.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Expense split</h2><span class="muted">booked expenses</span></div>
+    {% if expense_chart.values %}
+    <canvas id="expChart" height="190"></canvas>
+    {% else %}
+    <p class="empty">Koi expense entry nahi hai.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Recent trips</h2>
+      <a class="link" href="{{ url_for('entity_list', entity='trips') }}">All trips</a></div>
+    <div class="table-wrap">
+      <table class="data compact">
+        <thead><tr><th>Date</th><th>Vehicle</th><th>Trips</th><th class="r">Payable cum</th><th class="r">Cycle time</th></tr></thead>
+        <tbody>
+        {% for r in recent_trips %}
+          <tr>
+            <td>{{ r.date|dmy }}</td>
+            <td>{{ r.reg_no }}</td>
+            <td>{{ r.trips|num(0) }}</td>
+            <td class="r">{{ r.payable_cum|num(2) }}</td>
+            <td class="r">{{ r.cycle_min|num(0) }} min</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty">No trips yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Bills &amp; payments</h2>
+      <a class="link" href="{{ url_for('entity_list', entity='bills') }}">All bills</a></div>
+    <div class="table-wrap">
+      <table class="data compact">
+        <thead><tr><th>Bill</th><th>Period</th><th class="r">Net</th><th class="r">Outstanding</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for b in bills %}
+          <tr>
+            <td><a class="link" href="{{ url_for('bill_detail', bill_id=b.id) }}">{{ b.bill_no or ('Bill #' ~ b.id) }}</a></td>
+            <td>{{ b.period_start|dmy }} – {{ b.period_end|dmy }}</td>
+            <td class="r">{{ b.net_receivable|money }}</td>
+            <td class="r">{{ b.outstanding|money }}</td>
+            <td><span class="tag {{ b.status }}">{{ b.status }}</span></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="empty">Koi bill nahi. 10 din ka bill banane ke liye Bills kholen.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+{% if alerts %}
+<div class="card">
+  <div class="card-head"><h2>Document alerts</h2><span class="muted">next 30 days</span></div>
+  <div class="table-wrap">
+    <table class="data compact">
+      <thead><tr><th>Vehicle</th><th>Document</th><th>Date</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for a in alerts %}
+        <tr>
+          <td>{{ a.vehicle }}</td><td>{{ a.what }}</td><td>{{ a.on|dmy }}</td>
+          <td>{% if a.expired %}<span class="tag overdue">expired</span>{% else %}<span class="tag submitted">due soon</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  drawBars('prodChart', {{ chart|tojson }}, {money: false, unit: 'cum'});
+  drawHBars('expChart', {{ expense_chart|tojson }}, {money: true});
+</script>
+{% endblock %}

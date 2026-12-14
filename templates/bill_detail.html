@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}{{ bill.bill_no or ('Bill #' ~ bill.id) }}{% endblock %}
+{% block content %}
+{% set net = bill.net_receivable or 0 %}
+{% set paid = bill.paid_amount or 0 %}
+{% set paid_pct = (paid / net * 100) if net else 0 %}
+
+<div class="page-head">
+  <div>
+    <h1>{{ bill.bill_no or ('Bill #' ~ bill.id) }} <span class="tag {{ bill.status }}">{{ bill.status }}</span></h1>
+    <p class="muted">{{ bill.period_start|dmy }} – {{ bill.period_end|dmy }} · {{ bill.approved_cum|num(2) }} cum
+      @ {{ bill.rate|money }}/cum</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn ghost" href="{{ url_for('entity_list', entity='bills') }}">All bills</a>
+    <a class="btn ghost" href="{{ url_for('entity_edit', entity='bills', row_id=bill.id) }}">Edit bill</a>
+    <a class="btn" href="{{ url_for('report_download', key='running_bill', ext='xlsx') }}">Excel</a>
+    <a class="btn ghost" href="{{ url_for('report_download', key='running_bill', ext='pdf') }}">PDF</a>
+  </div>
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Bill calculation</h2>
+      <span class="muted">{{ bill.gst_mode|replace('_',' ')|title }} GST</span></div>
+    <table class="data kv">
+      <tbody>
+        <tr><th>Approved quantity</th><td class="r">{{ bill.approved_cum|num(2) }} cum</td></tr>
+        <tr><th>Contract rate</th><td class="r">{{ bill.rate|money(2) }}</td></tr>
+        <tr><th>Gross work value</th><td class="r">{{ bill.gross|money }}</td></tr>
+        <tr><th>GST @ {{ bill.gst_rate|num(2) }}%</th><td class="r">{{ bill.gst_amount|money }}</td></tr>
+        <tr><th>Diesel deduction</th><td class="r">− {{ bill.diesel_deduction|money }}</td></tr>
+        <tr><th>Other deduction</th><td class="r">− {{ bill.other_deduction|money }}</td></tr>
+        <tr><th>TDS @ {{ bill.tds_rate|num(2) }}%</th><td class="r">− {{ bill.tds_amount|money }}</td></tr>
+        <tr class="total"><th>Net receivable</th><td class="r">{{ net|money }}</td></tr>
+      </tbody>
+    </table>
+    <p class="help">TDS taxable value (GST ke bina) par lagaya gaya hai; diesel deduction par TDS nahi.
+      GST inclusive mode me gross me hi GST mana gaya hai.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Payment position</h2></div>
+    <div class="big-number">{{ paid|money }} <span class="muted">of {{ net|money }}</span></div>
+    <div class="progress" role="progressbar" aria-valuenow="{{ paid_pct|round(0) }}" aria-valuemin="0" aria-valuemax="100">
+      <span style="width: {{ paid_pct|round(1) }}%"></span>
+    </div>
+    <table class="data kv">
+      <tbody>
+        <tr><th>Paid</th><td class="r">{{ paid|money }}</td></tr>
+        <tr><th>Outstanding</th><td class="r {{ 'bad-text' if bill.outstanding and bill.outstanding > 0 }}">{{ bill.outstanding|money }}</td></tr>
+        <tr><th>Submitted on</th><td class="r">{{ bill.submitted_on|dmy }}</td></tr>
+        <tr><th>Certified on</th><td class="r">{{ bill.certified_on|dmy }}</td></tr>
+        <tr><th>Expected payment</th><td class="r">{{ bill.expected_on|dmy }}</td></tr>
+        <tr><th>Actual payment</th><td class="r">{{ bill.paid_on|dmy }}</td></tr>
+        <tr><th>Overdue?</th><td class="r">{% if bill.overdue %}<span class="tag overdue">yes</span>{% else %}<span class="tag paid">no</span>{% endif %}</td></tr>
+      </tbody>
+    </table>
+    {% if bill.notes %}<p class="help">{{ bill.notes }}</p>{% endif %}
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-head"><h2>Payments received</h2><span class="muted">{{ payments|length }} entry</span></div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Date</th><th class="r">Amount</th><th>Mode</th><th>Reference</th><th>Notes</th><th></th></tr></thead>
+      <tbody>
+      {% for p in payments %}
+        <tr>
+          <td>{{ p.date|dmy }}</td>
+          <td class="r">{{ p.amount|money }}</td>
+          <td>{{ p.mode|nice }}</td>
+          <td>{{ p.ref|nice }}</td>
+          <td>{{ p.notes|nice }}</td>
+          <td class="actions-col">
+            <a class="btn tiny ghost" href="{{ url_for('entity_edit', entity='payments', row_id=p.id) }}">Edit</a>
+            <form method="post" action="{{ url_for('entity_delete', entity='payments', row_id=p.id) }}"
+                  class="inline-form" data-typed="DELETE">
+              <input type="hidden" name="confirm_text" value="">
+              <button class="btn tiny danger" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty">Abhi koi payment entry nahi.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="sub">Payment entry karein</h3>
+  <form method="post" action="{{ url_for('bill_payment_new', bill_id=bill.id) }}" class="form-grid tight">
+    <div class="field"><label for="pay-date">Date</label>
+      <input type="date" id="pay-date" name="date" value="{{ today }}" required></div>
+    <div class="field"><label for="pay-amount">Amount (Rs)</label>
+      <input type="number" step="0.01" id="pay-amount" name="amount" required></div>
+    <div class="field"><label for="pay-mode">Mode</label>
+      <select id="pay-mode" name="mode">
+        <option value="bank">Bank</option><option value="cheque">Cheque</option>
+        <option value="upi">UPI</option><option value="cash">Cash</option>
+      </select></div>
+    <div class="field"><label for="pay-ref">UTR / reference</label>
+      <input type="text" id="pay-ref" name="ref"></div>
+    <div class="field"><label for="pay-notes">Notes</label>
+      <input type="text" id="pay-notes" name="notes"></div>
+    <div class="field submit-field"><label>&nbsp;</label>
+      <button class="btn primary" type="submit">Add payment</button></div>
+  </form>
+  <p class="help">Payment save karte hi bill ka paid amount, status aur outstanding recalculate ho jate hain.</p>
+</div>
+
+<div class="card danger-zone">
+  <div class="card-head"><h2>Danger zone</h2></div>
+  <p class="muted">Bill delete karne ke liye pehle uske payments delete karein. Delete ke liye <code>DELETE</code> type karna hoga.</p>
+  <form method="post" action="{{ url_for('entity_delete', entity='bills', row_id=bill.id) }}"
+        class="inline-form" data-typed="DELETE">
+    <input type="hidden" name="confirm_text" value="">
+    <button class="btn danger" type="submit">Delete this bill</button>
+  </form>
+</div>
+{% endblock %}

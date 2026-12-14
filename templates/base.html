@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Earthwork PM{% endblock %} · {{ current_project.name if current_project else 'No project' }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <span class="brand-mark">EW</span>
+    <div>
+      <strong>Earthwork PM</strong>
+      <small>Offline · SQLite</small>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <p class="nav-label">Plan</p>
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if request.endpoint == 'dashboard' }}">Dashboard</a>
+    <a href="{{ url_for('planner') }}" class="{{ 'on' if request.endpoint == 'planner' }}">Daily production planner</a>
+    <a href="{{ url_for('working_capital') }}" class="{{ 'on' if request.endpoint == 'working_capital' }}">Working capital</a>
+    <a href="{{ url_for('reports') }}" class="{{ 'on' if request.endpoint in ('reports', 'report_download') }}">Reports &amp; exports</a>
+
+    <p class="nav-label">Registers</p>
+    <a href="{{ url_for('entity_list', entity='trips') }}" class="{{ 'on' if entity == 'trips' }}">Trips</a>
+    <a href="{{ url_for('entity_list', entity='vehicles') }}" class="{{ 'on' if entity == 'vehicles' }}">Vehicles</a>
+    <a href="{{ url_for('entity_list', entity='machines') }}" class="{{ 'on' if entity == 'machines' }}">Excavator / dozer</a>
+    <a href="{{ url_for('entity_list', entity='diesel') }}" class="{{ 'on' if entity == 'diesel' }}">Diesel</a>
+    <a href="{{ url_for('entity_list', entity='shifts') }}" class="{{ 'on' if entity == 'shifts' }}">12-hour shift</a>
+    <a href="{{ url_for('entity_list', entity='measurements') }}" class="{{ 'on' if entity == 'measurements' }}">Measurements</a>
+    <a href="{{ url_for('entity_list', entity='expenses') }}" class="{{ 'on' if entity == 'expenses' }}">Expenses</a>
+    <a href="{{ url_for('entity_list', entity='bills') }}" class="{{ 'on' if entity == 'bills' }}">Running bills</a>
+    <a href="{{ url_for('entity_list', entity='payments') }}" class="{{ 'on' if entity == 'payments' }}">Payments</a>
+
+    <p class="nav-label">System</p>
+    <a href="{{ url_for('projects') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('project') }}">Projects</a>
+    <a href="{{ url_for('backup') }}" class="{{ 'on' if request.endpoint == 'backup' }}">Backup &amp; restore</a>
+    <a href="{{ url_for('audit_log') }}" class="{{ 'on' if request.endpoint == 'audit_log' }}">Audit log</a>
+  </nav>
+
+  <div class="sidebar-foot">
+    <button class="btn ghost small" type="button" onclick="window.print()">Print this page</button>
+    <small>Data stays on this PC.</small>
+  </div>
+</aside>
+
+<div class="shell">
+  <header class="topbar">
+    <button class="menu-btn" type="button" aria-label="Menu" onclick="document.body.classList.toggle('nav-open')">≡</button>
+    <div class="topbar-project">
+      <strong>{{ current_project.name if current_project else 'No project' }}</strong>
+      <span>{{ current_project.site if current_project else '' }}
+        {% if current_project and current_project.client %}· {{ current_project.client }}{% endif %}</span>
+    </div>
+    <div class="topbar-right">
+      {% if projects|length > 1 %}
+      <form method="post" id="switchForm" class="switch">
+        <label for="projectSwitch" class="sr">Active project</label>
+        <select id="projectSwitch" onchange="document.getElementById('switchForm').action='/projects/'+this.value+'/activate';document.getElementById('switchForm').submit();">
+          {% for p in projects %}
+          <option value="{{ p.id }}" {{ 'selected' if p.id == active_pid }}>{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
+      <span class="today">{{ today|dmy }}</span>
+    </div>
+  </header>
+
+  <main id="main" class="content">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% if msgs %}
+      <div class="flashes">
+        {% for cat, msg in msgs %}
+        <div class="flash {{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script src="{{ url_for('static', filename='charts.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

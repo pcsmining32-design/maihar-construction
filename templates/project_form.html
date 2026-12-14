@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New' if mode == 'new' else 'Edit' }} project{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'New project' if mode == 'new' else 'Edit project' }}</h1>
+    <p class="muted">Yahan project ki legal/commercial settings hain. Har register inhi numbers ko use karta hai.</p>
+  </div>
+  <div class="head-actions"><a class="btn ghost" href="{{ url_for('projects') }}">Back to projects</a></div>
+</div>
+
+<form method="post" class="card form-card"
+      action="{{ url_for('project_new') if mode == 'new' else url_for('project_edit', pid=pid) }}">
+  <div class="form-grid">
+    {% for spec in fields %}
+      {% set v = row.get(spec.key) if row.get is defined else row[spec.key] %}
+      <div class="field {{ 'wide' if spec.type == 'textarea' }}">
+        <label for="p-{{ spec.key }}">{{ spec.label }}{% if spec.required %} <span class="req">*</span>{% endif %}</label>
+        {% if spec.type == 'select' %}
+          <select id="p-{{ spec.key }}" name="{{ spec.key }}">
+            {% for val, text in spec.options %}
+            <option value="{{ val }}" {{ 'selected' if v is not none and v|string == val|string }}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        {% elif spec.type == 'bool' %}
+          <label class="check"><input type="checkbox" id="p-{{ spec.key }}" name="{{ spec.key }}" value="1"
+            {{ 'checked' if v in (1, '1', True, none) }}><span>Yes</span></label>
+        {% elif spec.type == 'date' %}
+          <input type="date" id="p-{{ spec.key }}" name="{{ spec.key }}" value="{{ (v|string)[:10] if v else '' }}">
+        {% elif spec.type == 'number' %}
+          <input type="number" step="{{ spec.step|default('0.01') }}" id="p-{{ spec.key }}" name="{{ spec.key }}"
+                 value="{{ v if v is not none else '' }}" {{ 'required' if spec.required }}>
+        {% else %}
+          <input type="text" id="p-{{ spec.key }}" name="{{ spec.key }}" value="{{ v if v is not none else '' }}"
+                 {{ 'required' if spec.required }}>
+        {% endif %}
+        {% if spec.help %}<p class="help">{{ spec.help }}</p>{% endif %}
+      </div>
+    {% endfor %}
+  </div>
+
+  <p class="help">
+    <strong>GST %</strong> aur <strong>TDS %</strong> percent me likhein (18 aur 2), fraction me nahi.
+    <strong>Soil density</strong> bank volume ka tonnes per cum hai — payable cum ka payload cap isi se banta hai.
+  </p>
+
+  <div class="form-foot">
+    <button class="btn primary" type="submit">{{ 'Create project' if mode == 'new' else 'Save project' }}</button>
+    <a class="btn ghost" href="{{ url_for('projects') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
