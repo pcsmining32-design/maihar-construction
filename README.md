@@ -1,259 +1,194 @@
-# Earthwork Project Management System
+# Maihar Construction — Operations Platform
 
-TATA Steel Meramandali (earth cutting / excavation) ke liye offline project management,
-fleet planning, 10-day billing, diesel reconciliation aur working-capital software.
-Ek hi database me **multiple projects** rakh sakte hain — Meramandali abhi, Joda baad me.
+One professional workspace for five projects, one email login, and a
+separate Google Sheet behind every data project.
 
-- Python 3 + Flask + SQLite + HTML/CSS/vanilla JS
-- Excel export: OpenPyXL · PDF export: ReportLab
-- Koi cloud nahi, koi paid API nahi, setup ke baad internet ki zaroorat nahi
-- Data sirf aapke PC par: `data/earthwork.db`
+| Project | Site | Material | Type |
+| --- | --- | --- | --- |
+| **FLYASH** | Odisha | Flyash | Sheet + bridge |
+| **MIRA MUNDLY** | Mira Mundly | Coal / transport | Sheet + bridge |
+| **HOPPER 63 ANGUL** | Angul | Iron ore | Sheet + bridge |
+| **KOIRA** | Koira | Iron ore | Sheet + bridge |
+| **MERAMANDALI (TATA STEEL)** | Meramandali | OB / ore handling | Hybrid: browser-only pre-work estimator + live Sheet operations |
 
-> Yeh software calculation aur record-keeping ka tool hai. Client ki approved measurement,
-> legal GVW/axle load, GST/TDS ki final position aur contract terms hi authoritative hain.
-> Kisi bhi number ko client document se cross-check karein.
-
----
-
-## 1. Install (ek baar)
-
-Windows 10/11 par PowerShell kholen, is folder me aayein aur chalayein:
-
-```powershell
-cd "C:\Users\Admin\Documents\Default Project\TATA_MERAMANDALI_PROJECT"
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-```
-
-Script yeh karta hai:
-
-1. Python check (3.10+ chahiye)
-2. `.venv` virtual environment banata hai
-3. `requirements.txt` se Flask, openpyxl, reportlab install karta hai
-4. `data/`, `exports/`, `backups/`, `logs/` folders aur SQLite database banata hai
-5. `tests/` ki poori suite chalata hai
-
-Agar PowerShell script block ho to pehle:
-
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
-
-## 2. Roz chalana
-
-```powershell
-cd "C:\Users\Admin\Documents\Default Project\TATA_MERAMANDALI_PROJECT"
-.\run.ps1
-```
-
-Browser khulega: <http://127.0.0.1:5000> — band karne ke liye `Ctrl+C`.
-
-Manual tareeqa:
-
-```powershell
-.\.venv\Scripts\python.exe app.py
-```
-
-## 3. Pehla din — entry order
-
-1. **Projects** → apna project edit karein (rate, quantity, lead, density, GST/TDS defaults).
-2. **Vehicles** → har 12-tyre tipper alag row. GVW, empty weight, legal payload, body cft.
-   Payload kabhi copy-paste se assume nahi karna — RC se dekhein.
-3. **Excavator / dozer** → bucket, cycle seconds, monthly rent.
-4. **Expenses** → mobilisation (one-time) aur monthly operating kharch.
-5. **Trips** → roz ki trip entry. Save se pehle live preview payable cum aur cycle time dikhata hai.
-6. **Diesel** → Tata Steel issue slip ke hisaab se.
-7. **12-hour shift** → productive hours aur stoppages.
-8. **Bills** → 10 din ka running bill; GST/TDS/diesel deduction ke saath.
-9. **Payments** → bill ke andar se payment entry; outstanding khud update hota hai.
-10. **Reports** → Excel/PDF download.
-
-UI turant dekhna ho to dashboard par **Load DEMO data** dabayein. Har demo row ke notes me
-`[DEMO]` hota hai; kaam shuru karne se pehle **DEMO data hatao** dabayein.
-
-## 4. Multi-project (Meramandali + Joda)
-
-- Har table me `project_id` hai; har query usi project tak limited hai.
-- Naya project banate hi woh active ho jata hai; sidebar ke dropdown se switch karein.
-- Joda ka data Meramandali ke dashboard/reports me kabhi mix nahi hoga.
-- Project delete tabhi hota hai jab usme koi record na ho — data wale project ko pehle
-  export/backup karein. Delete ke liye `DELETE` type karna padta hai.
-
-## 5. Calculation rules (jo code me bhi test hue hain)
-
-### Payable cubic metre
-```
-payable = min(measured, estimated, client-approved)
-          capped at  legal_payload / soil_density
-          minus rejected
-          (kabhi negative nahi)
-```
-Ek trip ka fixed cum **assume nahi** kiya jata. Legal payload weight limit hai, volume nahi.
-
-### Volume / weight
-```
-loose      = bank × (1 + swell)          swell 0.25 = 25% bulking
-compacted  = bank × compaction_factor   (default 0.90)
-tonnes     = cum × density              (default 1.8 t/cum bank)
-body_cum   = body_cft / 35.3147
-```
-
-### Cycle time
-```
-loading   = depart - load
-loaded    = arrive - depart
-unloading = unload - arrive
-empty     = one_way_km / speed × 60
-cycle     = loading + loaded + unloading + empty (+ waiting)
-trips     = floor(productive_hours × 60 × efficiency / cycle)
-```
-Midnight rollover handle hota hai (23:30 → 00:30 = 60 min).
-
-### Machine productivity (manufacturer max nahi)
-```
-excavator cum/h = 3600 / cycle_sec × bucket × fill × efficiency
-dozer cum/h     = 3600 / cycle_sec × blade × soil × grade × distance × efficiency
-```
-
-### Daily planner
-```
-transport_cum  = trips_per_tipper × tippers × cum_per_trip
-excavator_cum  = hourly_output × productive_h × efficiency × excavators
-daily_cum      = min(transport_cum, excavator_cum)
-```
-Jo bottleneck hai wahi din ka production hai.
-
-### Running bill
-```
-gross = approved_cum × rate
-GST extra (exclusive) : taxable = gross,        GST = gross × rate
-GST included          : taxable = gross/(1+r),  GST = gross - taxable
-Without GST           : taxable = gross,        GST = 0
-TDS = taxable × tds_rate            (diesel deduction par TDS nahi)
-net = invoice_total − diesel_deduction − TDS − other deductions
-```
-
-### Diesel
-Tata Steel diesel deta hai aur bill se deduct karta hai:
-- **economic cost** ke roop me P&L me aata hai,
-- **bill deduction** ke roop me receivable kam karta hai,
-- contractor ke **cash working capital** me nahi jodha jata (double counting nahi).
-
-### Working capital
-```
-monthly_opex = booked operating expenses ÷ months that have expense data
-daily_opex = monthly_opex / 30
-gap_days   = billing cycle + certification delay + payment delay
-operating  = daily_opex × gap_days
-reserve    = (mobilisation + operating) × reserve%
-required   = mobilisation + operating + reserve
-```
-Best / normal / worst: 15 / 40 / 75 din **total cash gap** (work → money in bank).
-Normal scenario (40 din) dashboard ke direct calculation se exactly match karta hai.
-
-### Missing data
-Koi input na ho to result `None` hai aur screen/report par **NOT ENTERED** dikhta hai.
-Zero assume nahi kiya jata. Division by zero bhi `None` deta hai, crash nahi.
-
-## 6. Reports (Excel + PDF)
-
-1. Daily Production Report
-2. Vehicle-wise Trip Report
-3. Machinery Utilisation Report
-4. Daily Diesel Report
-5. 10-Day Running Bill
-6. Payment Outstanding Report
-7. Working Capital Report
-8. Monthly Profit & Loss
-9. Project Progress Report
-10. Complete Project Financial Report (break-even + 2/3/4 lakh cum sensitivity)
-
-Har download ki copy `exports/` me bhi rehti hai. PDF me base-14 font use hota hai,
-isliye PDF text English/ASCII me hai (₹ → `Rs.`), taaki kisi PC par font missing na ho.
-
-## 7. Data safety
-
-- SQLite WAL mode, foreign keys ON.
-- Har create/update/delete ka **audit log** (System → Audit log).
-- App start hone par din me ek baar **automatic backup**; manual backup bhi.
-- Restore se pehle current DB ka safety backup banta hai.
-- Historical **bills / payments / diesel** delete karne ke liye `DELETE` type karna padta hai.
-- Bill ke payments judne ke baad bill delete nahi hota.
-- Backup `backups/` me; pen drive/Drive par bhi rakhein.
-
-## 8. Tests
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-88+ tests: volumes, payload cap, cycle time, machines, diesel, GST (teen modes),
-TDS base, payments, working capital, finance, planner bottleneck, completion,
-multi-project isolation, audit, backup/restore, har route, 10 reports ka Excel/PDF.
-
-## 9. Folder structure
-
-```
-TATA_MERAMANDALI_PROJECT/
-    app.py            Flask routes, validation, dashboard
-    database.py       SQLite connect/init/backup/restore/audit
-    schema.sql        tables + indexes
-    models.py         field specs, CRUD, dashboard aggregation, bills
-    calculations.py   pure formulas (no Flask, no DB)
-    exports.py        10 reports -> Excel / PDF
-    demo.py           clearly-marked [DEMO] data
-    config.py         paths + default project settings
-    requirements.txt
-    setup.ps1
-    run.ps1
-    README.md
-    templates/        base, dashboard, list, form, planner, WC, bills, reports...
-    static/           app.css, app.js, charts.js
-    tests/            5 test modules
-    data/             earthwork.db (git me nahi)
-    exports/          generated files (git me nahi)
-    backups/          .db backups (git me nahi)
-    logs/             errors.log (git me nahi)
-```
-
-## 10. Assumptions (jo aapke contract se match karne chahiye)
-
-- Rate **₹270/cum**, quantity **2–4 lakh cum**, duration **3 years** — project settings me badal sakte hain.
-- Lead **6–9 km** one-way, daily **12-hour single shift**.
-- Payment **10 din** ke billing cycle par; delay 30 din (configurable).
-- Diesel Tata Steel supply + bill deduction, rate ₹90/L (configurable).
-- Default soil density 1.8 t/cum, swell 0.25, compaction 0.90 — actual soil test se badlein.
-- GST 18% aur TDS 2% default; 1% TDS bhi bill me daal sakte hain.
-- Vehicle rent/EMI expense register me manually daalna hoga.
-
-## 11. GitHub par daalna (optional)
-
-```powershell
-cd "C:\Users\Admin\Documents\Default Project\TATA_MERAMANDALI_PROJECT"
-git init
-git add .
-git commit -m "Earthwork project management system"
-# GitHub par naya EMPTY repo banayein (README/gitignore ke bina), phir:
-git remote add origin https://github.com/<your-username>/<repo-name>.git
-git branch -M main
-git push -u origin main
-```
-
-`.gitignore` already `data/`, `backups/`, `exports/`, `logs/`, `.venv/` ko rokta hai — real
-project data kabhi repo me na jaye.
-
-## 12. Troubleshooting
-
-| Problem | Fix |
-|---|---|
-| `python` not recognized | Python install karein, "Add to PATH" tick karein, PowerShell restart |
-| `No module named flask` | `.\setup.ps1` dobara chalayein |
-| Port 5000 busy | `app.py` ke end me port badlein, ya purana python band karein |
-| Excel/PDF nahi khul raha | Report dobara download karein; `exports/` folder check karein |
-| Galat number dikh raha | Project settings (density, rate) aur entry units check karein; audit log dekhein |
-| Data galti se bigad gaya | Backup & restore → recent backup → `RESTORE` type karke restore |
+The application is **not connected to virall.in** or any other project. Business
+data never leaves the project's own Google Sheet; Firebase only stores who may
+use the app and how each project must calculate.
 
 ---
 
-**Important:** Yeh software aapke enter kiye data par kaam karta hai. Client-approved quantity,
-measurement method, GST/TDS treatment aur legal payload ki final zimmedari contract aur
-competent professional (CA/QS) ki hai. Software koi guarantee ya legal advice nahi deta.
+## What it does
+
+- **One login, five projects.** The same UI opens every project. The four data
+  projects read and write their own Sheet. MERAMANDALI is hybrid: its pre-work
+  mining estimator (fleet, diesel, rent, scope, cash flow) stays browser-only,
+  while live operations use the project Sheet.
+- **Loading token → unloading verification.** At Meramandali the trip writer
+  books a truck at the loading point and gets a queue token. The trip is counted
+  only when the unloading point submits a vehicle photo and GPS location, so the
+  trip counter cannot run ahead of reality.
+- **Survey-based final P&L.** The TATA Steel surveyor's final CUM is entered once
+  the report is approved. Only then does the app calculate revenue, costs and
+  vehicle-wise / vendor-wise P&L, with Excel and Print/Save-PDF exports.
+- **Admin and operator roles.** Operators capture daily entries; admins also
+  edit the Truck master, resolve issues, see the audit log and project setup.
+- **Configurable money rules.** Every project can put GST/TDS on the basic
+  amount or after diesel/urea/other deductions, set its own hold percentage and
+  hold days, and enable a per-trip driver incentive (TP).
+- **No silent edits.** Deletes are soft deletes with a mandatory reason. Every
+  write is idempotent by record id, and deletions are logged in the Sheet.
+- **Working statements.** Vendor statements, truck/date/vendor reports, fuel
+  reports and a management P&L all use the same calculation engine.
+- **Free stack.** Firebase Authentication + Firestore (Spark plan) and
+  Cloudflare static hosting. No paid service is required.
+- **Offline demo.** `?demo=1` runs deterministic sample data in memory, with no
+  Firebase login and no Sheet writes.
+
+---
+
+## Try it locally
+
+Node 18 or newer, no dependencies:
+
+```bash
+npm start
+```
+
+Then open:
+
+- Demo workspace — <http://127.0.0.1:8080/app/?demo=1>
+- Real sign-in — <http://127.0.0.1:8080/shell/>
+
+Run the test suite:
+
+```bash
+npm test
+```
+
+---
+
+## How it is put together
+
+```
+shell/          login, access rules, project selector, Admin Console
+app/            the unified workspace (all 12 screens)
+shared/         calculation engine, Sheet mapping, bridge client, demo data
+bridge/         PlatformBridge.gs — one Apps Script per project Sheet
+docs/           setup, architecture, calculation spec, user guide
+tests/          Node test suite (no external services)
+projects/       legacy per-project pages (kept for reference, not the main UI)
+```
+
+Data flow:
+
+```
+browser (app/)
+   │  Firebase ID token
+   ├──────────────► Firestore        userRoles, accessRequests, projectSettings
+   │
+   └── HTTPS ────► Apps Script bridge ────► that project's Google Sheet
+                       (PlatformBridge.gs)
+```
+
+The bridge verifies the Firebase token with the Web API key, checks the email
+against `ALLOWED_EMAILS`, and uses the header row of each tab. Columns can be
+reordered or extended without breaking the app.
+
+---
+
+## Roles at a glance
+
+| Action | Operator | Admin | Superadmin |
+| --- | --- | --- | --- |
+| Sign in and open assigned projects | yes | yes | yes |
+| Add trips, diesel, urea, payments, expenses, issues | yes | yes | yes |
+| Loading token entry and unloading verification | yes | yes | yes |
+| Enter the final survey CUM and open the final P&L | no | yes | yes |
+| Export CSV / Excel / print statements and reports | yes | yes | yes |
+| Edit Truck master | no | yes | yes |
+| Resolve issues | no | yes | yes |
+| Delete an entry (with reason) | no | yes | yes |
+| Audit log | no | yes | yes |
+| Project setup / bridge URL | no | no | yes |
+| Users, access requests, all projects | no | no | yes |
+
+Roles are stored per project in `userRoles/{email}`. Bootstrap superadmins:
+
+- `saditya841@gmail.com`
+- `pcsmining32@gmail.com`
+
+---
+
+## First-time setup
+
+1. **Firebase** — Email/Password sign-in, Firestore, publish `firestore.rules`,
+   add the hosting domain. See [docs/firebase-setup.md](docs/firebase-setup.md).
+2. **Bridge** — one Apps Script per project Sheet. Paste
+   `bridge/PlatformBridge.gs`, set the Script Properties, deploy as a Web App.
+   See [docs/bridge-setup.md](docs/bridge-setup.md).
+3. **Project settings** — open the workspace as a superadmin, go to
+   **Admin Console → Project setup**, paste each `/exec` URL, confirm the tab
+   names, and run **Initialise Sheet** once per project.
+4. **Access** — approve staff requests in Admin Console → Access requests, then
+   set project roles in Team & roles.
+5. **Hosting** — deploy the repository to Cloudflare Pages or Workers static
+   assets. `wrangler.jsonc` and `.assetsignore` are ready; tests, docs, the
+   bridge source and tooling are excluded from the public bundle.
+
+---
+
+## Calculation rules
+
+The unified app uses `shared/settlement.js`. Defaults per project:
+
+| Project | GST base | TDS base | Hold | TP |
+| --- | --- | --- | --- | --- |
+| FLYASH | basic | basic | 30% / 15 days | off |
+| MIRA MUNDLY | after deductions | basic | 30% / 15 days | off |
+| HOPPER 63 ANGUL | basic | after deductions | 30% / 15 days | ₹200 / trip |
+| KOIRA | basic | basic | 30% / 15 days | off |
+| MERAMANDALI | survey-based final P&L | — | — | — |
+
+All of these are defaults. A superadmin can change them in Firestore
+(`projectSettings/{projectId}`) through the Admin Console, and a truck can
+override GST/TDS/TP in the Master. GST can be applied on the basic amount, after
+deductions, or after deductions and TDS (`after_tds`, for MIRA's original note);
+TDS can be applied on the basic amount or after deductions.
+
+MERAMANDALI does not use the tonnage settlement above. Its final P&L uses the
+approved survey CUM × the contract rate (default ₹270/CUM). Verified trips
+allocate that CUM and revenue by trip share; diesel, urea, vehicle rent, driver
+TP, truck expenses and allocated company expenses are deducted per vehicle and
+per vendor. Loaded tokens that have not been unloaded are excluded until the
+unloading point verifies them.
+
+Formulas and worked examples: [docs/calc-engine-spec.md](docs/calc-engine-spec.md).
+
+---
+
+## Documentation
+
+- [Architecture and data model](docs/architecture.md)
+- [Firebase setup](docs/firebase-setup.md)
+- [Apps Script bridge setup](docs/bridge-setup.md)
+- [Calculation specification](docs/calc-engine-spec.md)
+- [User guide](docs/user-guide.md)
+- [Deficiency log and remaining owner actions](docs/gap-analysis.md)
+
+---
+
+## Status and limits
+
+- The complete source, security rules, bridge, tests and demo ship from this
+  repository. `npm test` covers the calculation engine, Sheet mapping, bridge
+  (executed in a VM with fake Google services), access rules, CSV and demo data.
+- Each project's **live bridge URL still has to be deployed and pasted** by the
+  Sheet owner. Until then that project opens the setup screen and writes nothing.
+- The bridge has been tested against simulated Sheets. Test on a **copy** of
+  each real Sheet before setting `WRITES_ENABLED=true` on the live one.
+- Meramandali photo uploads need the bridge's Drive scope. The first upload
+  creates a `MaiharVehiclePhotos` folder in the deploying account's Drive unless
+  `PHOTO_FOLDER_ID` is set. The final P&L stays locked until a measurement row
+  with `status=final` exists.
+- The P&L is a management view, not a statutory statement. Statements are not
+  GST tax invoices.

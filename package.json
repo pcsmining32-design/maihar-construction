@@ -1,0 +1,22 @@
+{
+  "name": "maihar-construction",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Maihar Construction operations platform — one login for FLYASH, MIRA MUNDLY, HOPPER 63 ANGUL, KOIRA and MERAMANDALI (TATA STEEL). Meramandali is hybrid: a browser pre-work estimator plus live Sheet operations. Firebase permissions, one Google Sheet per data project.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "keywords": [
+    "maihar-construction",
+    "transport",
+    "billing",
+    "google-sheets",
+    "firebase"
+  ],
+  "license": "UNLICENSED"
+}
